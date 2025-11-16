@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PharmE Virtual Lab — Single-file</title>
+  <!--
+    INSTRUCTIONS (read these inside the file):
+    1) This single file contains a polished frontend for the "PharmE Virtual Lab".
+       It includes: equipment library with animated SVG demos, SOPs, and a formulation calculator
+       with several preset reference compositions. Everything is client-side; you can copy-paste
+       this file as index.html into a GitHub repository and enable GitHub Pages to publish it.
+
+    2) How to copy from mobile to PC quickly:
+       - Option A (recommended): Install GitHub mobile app, create a new repo, and paste this file
+         into a new file named index.html using the app's web editor. Then enable Pages (branch: main).
+       - Option B: Open this file in your mobile browser, copy all text, email it to yourself, open on PC
+         and paste into index.html.
+       - Option C: Use Google Drive / Dropbox: save the file as index.html in Drive, access Drive on PC
+         and download.
+
+    3) How to operate GitHub Pages (fast steps):
+       - Create a repository (public or private) named e.g. LabVision
+       - Upload this file as index.html to the repository root (branch: main)
+       - Go to Settings → Pages → Source: select branch 'main' and folder '/ (root)' → Save
+       - Your site will be available at: https://<your-github-username>.github.io/<repo-name>/
+
+    4) If you want assets separated (icons, manifest, sw.js), tell me and I will split into files.
+
+    5) This file uses inline SVG animations (so no external images needed). It's designed for static hosting.
+  -->
+
+  <style>
+    :root{
+      --blue:#1565c0; --light:#f4f7fb; --card:#ffffff; --muted:#6b7280;
+      --accent:#1e88e5; --glass: rgba(255,255,255,0.7);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,Arial,Helvetica,sans-serif;background:linear-gradient(180deg,#f7fbff 0%,#eef5ff 100%)}
+    header{background:var(--blue);color:#fff;padding:18px 16px;font-size:20px;font-weight:700;display:flex;gap:12px;align-items:center}
+    header img{height:34px;border-radius:6px}
+    .wrap{max-width:1100px;margin:18px auto;padding:12px}
+    .search-row{display:flex;gap:12px;align-items:center}
+    .search{flex:1;padding:12px;border-radius:12px;border:1px solid #e6eefc;background:#fff}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:18px}
+    .card{background:var(--card);border-radius:12px;padding:14px;box-shadow:0 6px 18px rgba(30,50,100,0.06);cursor:pointer;transition:transform .14s}
+    .card:hover{transform:translateY(-6px)}
+    .card h4{margin:6px 0;font-size:16px}
+    .card p{margin:0;color:var(--muted);font-size:13px}
+
+    .viewer{margin-top:18px;background:var(--card);border-radius:12px;padding:18px;box-shadow:0 8px 24px rgba(30,50,100,0.06)}
+    .viewer .title{display:flex;justify-content:space-between;align-items:center}
+    .viewer .title h2{margin:0}
+    .viewer .content{display:flex;gap:18px;margin-top:12px}
+    .vis{flex:0 0 360px;background:linear-gradient(180deg,#fff,#f8fbff);border-radius:10px;padding:12px;border:1px solid #eef6ff}
+    .details{flex:1}
+    .section{margin-top:12px}
+    .sop{background:#fbfdff;padding:12px;border-radius:8px;border:1px solid #eef6ff}
+
+    /* SVG animation helpers */
+    .spin{animation:spin 1s linear infinite}
+    @keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+    .pulse{animation:pulse 1.6s ease-in-out infinite}
+    @keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.03)}100%{transform:scale(1)}}
+
+    /* Calculator */
+    .calc{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
+    .field{background:#fff;padding:12px;border-radius:10px;border:1px solid #eef6ff}
+    input[type='number'],input[type='text'],select{width:100%;padding:10px;border-radius:8px;border:1px solid #e6eefc}
+    button.primary{background:var(--accent);color:#fff;padding:10px;border-radius:8px;border:0;cursor:pointer}
+    pre{background:#0b1220;color:#cfe8ff;padding:12px;border-radius:8px;overflow:auto;font-size:13px}
+
+    footer{margin:28px 0;text-align:center;color:var(--muted);font-size:13px}
+
+    /* Responsive */
+    @media(max-width:800px){.viewer .content{flex-direction:column}.vis{flex:0 0 auto;width:100%}}
+  </style>
+</head>
+<body>
+  <header>
+    <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 24 24'><rect rx='6' width='24' height='24' fill='%231e88e5'/><g fill='white' transform='translate(4,4)'><path d='M4 0c-.6 0-1 .4-1 1v6c0 .6.4 1 1 1h8c.6 0 1-.4 1-1V1c0-.6-.4-1-1-1H4zm6 2H6v2h4V2z'/></g></svg>" alt="logo">
+    PharmE Virtual Lab — Visual Trainer & Formulation Helper
+  </header>
+
+  <div class="wrap">
+    <div class="search-row">
+      <input id="q" class="search" placeholder="Search equipment (e.g., Autoclave, pH Meter, Centrifuge)..." oninput="filterCards()">
+      <button class="primary" onclick="openAll()">Open Library</button>
+    </div>
+
+    <div class="grid" id="cards">
+      <!-- cards created by JS -->
+    </div>
+
+    <div id="viewer" class="viewer" style="display:none">
+      <div class="title"><h2 id="v-title"></h2><div><button onclick="closeViewer()">Close</button></div></div>
+      <div class="content">
+        <div class="vis" id="v-vis"> <!-- SVG animation goes here --> </div>
+        <div class="details">
+          <div class="section"><strong>Short Description</strong><p id="v-desc"></p></div>
+          <div class="section"><strong>SOP / Step-by-step</strong><div id="v-sop" class="sop"></div></div>
+          <div class="section"><strong>Safety & Troubleshooting</strong><div id="v-safety" class="sop"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="viewer">
+      <div class="title"><h2>Formulation & Drug Calculator</h2><div><small style="color:var(--muted)">Presets included</small></div></div>
+
+      <div class="calc">
+        <div class="field">
+          <label><strong>Choose Mode</strong></label>
+          <select id="mode" onchange="modeChanged()">
+            <option value="dose">Dose / Total mass</option>
+            <option value="tablet">Tablet formulation (preset)</option>
+            <option value="syrup">Syrup formulation (preset)</option>
+            <option value="custom">Custom composition</option>
+          </select>
+
+          <div id="doseFields" style="margin-top:10px">
+            <label>Drug name</label>
+            <input id="dname" type="text" placeholder="Paracetamol">
+            <label>Strength (mg per unit)</label>
+            <input id="dmg" type="number" placeholder="500">
+            <label>Quantity (no. of units)</label>
+            <input id="dqty" type="number" placeholder="10">
+            <button class="primary" onclick="calcDose()">Calculate total mg</button>
+          </div>
+
+          <div id="presetTablet" style="display:none;margin-top:10px">
+            <label>Choose tablet preset</label>
+            <select id="presetTabletSel"></select>
+            <label>Number of tablets</label>
+            <input id="tabletCount" type="number" value="10">
+            <button class="primary" onclick="calcTablet()">Calculate</button>
+          </div>
+
+          <div id="presetSyrup" style="display:none;margin-top:10px">
+            <label>Choose syrup preset</label>
+            <select id="presetSyrupSel"></select>
+            <label>Final volume (mL)</label>
+            <input id="syrupVol" type="number" value="100">
+            <button class="primary" onclick="calcSyrup()">Calculate</button>
+          </div>
+
+          <div id="customComp" style="display:none;margin-top:10px">
+            <label>Custom JSON composition (name:amount)</label>
+            <textarea id="customJson" rows="6" style="width:100%;padding:8px;border-radius:8px;border:1px solid #e6eefc">{"Drug X":50,"Excipient A":30}</textarea>
+            <label>Scale factor (e.g., if you want 100 tablets, enter factor)</label>
+            <input id="customScale" type="number" value="1">
+            <button class="primary" onclick="calcCustom()">Calculate</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div id="calcOutput"><em>Results will appear here.</em></div>
+          <div style="margin-top:12px">
+            <strong>Reference compositions included</strong>
+            <ul>
+              <li>Paracetamol Tablet (500 mg): API + filler + binder + disintegrant + lubricant (preset)</li>
+              <li>Normal Simple Syrup: Sugar, Water, Preservative proportions (preset)</li>
+              <li>ORS powder composition (preset)</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <footer>
+      Built for learning — copy this file to your GitHub repo as <strong>index.html</strong> and enable Pages. Need split files or a ZIP? Tell me.
+    </footer>
+  </div>
+
+  <script>
+    // ---------------------- DATA (equipment + SOPs + presets) ----------------------
+    const EQUIP = [
+      {id:'hotair',name:'Hot Air Oven',short:'Dry heat sterilizer for glassware, oils, and heat-stable items.',
+       sop:[
+         'Preheat to required temp (usually 160–180°C).',
+         'Place items on trays allowing air circulation.',
+         'Load door gently; avoid overloading.',
+         'Run for required time as per protocol.',
+         'Cool before removing.'
+       ],
+       safety:'Use heat-resistant gloves; do not open during cycle; ensure proper ventilation.'
+      },
+
+      {id:'autoclave',name:'Autoclave',short:'Moist heat sterilization using steam under pressure (121°C, 15 psi).',
+       sop:[
+         'Check water reservoir; use distilled water.',
+         'Load items allowing steam access (don\'t overpack).',
+         'Set cycle: 121°C @ 15 psi for required minutes.',
+         'Allow pressure to normalize before opening.',
+         'Dry and store items.'
+       ],
+       safety:'Do not open while pressurized; use protective face shield; ensure gasket is intact.'
+      },
+
+      {id:'laf',name:'Laminar Air Flow',short:'Provides sterile unidirectional airflow over workspace using HEPA filters.',
+       sop:[
+         'Switch on 10–15 minutes before use.',
+         'Disinfect working surface with 70% IPA.',
+         'Work at center of the sash, avoid sudden movements.',
+         'Turn off after procedure and UV (if fitted) per protocol.'
+       ],
+       safety:'Wear PPE; avoid blocking vents; do not use for volatile solvents in general.'
+      },
+
+      {id:'centrifuge',name:'Centrifuge',short:'Separates components by density using high-speed rotation.',
+       sop:[
+         'Balance tubes opposite each other.',
+         'Close lid and set RPM/RCF & time.',
+         'Allow spin to stop before opening.',
+         'Clean rotor and tube holders after use.'
+       ],
+       safety:'Always balance tubes; inspect rotor for cracks; do not open during spin.'
+      },
+
+      {id:'ph',name:'pH Meter',short:'Measures acidity / alkalinity of solutions using glass electrode.',
+       sop:[
+         'Calibrate with standard buffers (pH 4.00, 7.00, 10.00).',
+         'Rinse electrode with distilled water before use.',
+         'Immerse electrode and wait for reading to stabilize.',
+         'Rinse and store electrode in storage solution.'
+       ],
+       safety:'Handle electrode carefully; do not scratch the glass bulb; store properly.'
+      },
+
+      {id:'balance',name:'Analytical Balance',short:'For accurate weighing (mg level).',
+       sop:[
+         'Level the balance and check calibration.',
+         'Tare weighing paper/boat.',
+         'Place sample gently in center.',
+         'Close draft shield and record reading.'
+       ],
+       safety:'Avoid vibrations and drafts; use gloves to avoid contamination.'
+      }
+    ];
+
+    const PRESETS = {
+      tablets: {
+        'Paracetamol 500 mg (simple example)': {
+          'Paracetamol (API)':500,
+          'Lactose (filler)':150,
+          'Starch (binder/disintegrant)':50,
+          'Magnesium stearate (lubricant)':5
+        }
+      },
+      syrups: {
+        'Simple Syrup (NF style) 100 mL':{
+          'Sucrose (g)':66,
+          'Water (mL)':100,
+          'Preservative (Parabens) (g)':0.1
+        }
+      },
+      ors: {
+        'ORS powder (1 L)':{
+          'Glucose (g)':20,
+          'Sodium chloride (g)':3.5,
+          'Potassium chloride (g)':1.5,
+          'Sodium citrate (g)':2.9
+        }
+      }
+    };
+
+    // ---------------------- UI init ----------------------
+    const cardsEl = document.getElementById('cards');
+    function makeCard(e){
+      const d = document.createElement('div'); d.className='card';
+      d.innerHTML = `<div style="display:flex;gap:12px;align-items:center"><div style='flex:0 0 56px'>${miniSVG(e.id)}</div><div style='flex:1'><h4>${e.name}</h4><p>${e.short}</p></div></div>`;
+      d.onclick = ()=>openViewer(e.id);
+      return d;
+    }
+    EQUIP.forEach(e=>cardsEl.appendChild(makeCard(e)));
+
+    function filterCards(){
+      const q = document.getElementById('q').value.toLowerCase();
+      cardsEl.querySelectorAll('.card').forEach(card=>{
+        const txt = card.innerText.toLowerCase();
+        card.style.display = txt.includes(q)?'block':'none';
+      });
+    }
+
+    function openAll(){ document.getElementById('q').value=''; filterCards(); window.scrollTo({top:0,behavior:'smooth'}); }
+
+    // ---------------------- Viewer ----------------------
+    function openViewer(id){
+      const e = EQUIP.find(x=>x.id===id);
+      if(!e) return;
+      document.getElementById('v-title').innerText = e.name;
+      document.getElementById('v-desc').innerText = e.short;
+      document.getElementById('v-sop').innerHTML = '<ol>'+e.sop.map(s=>`<li>${s}</li>`).join('')+'</ol>';
+      document.getElementById('v-safety').innerHTML = '<p>'+e.safety+'</p>';
+      document.getElementById('v-vis').innerHTML = animatedSVG(e.id);
+      document.getElementById('viewer').style.display='block';
+      document.getElementById('viewer').scrollIntoView({behavior:'smooth'});
+    }
+    function closeViewer(){document.getElementById('viewer').style.display='none';}
+
+    // ---------------------- Animations (inline SVGs) ----------------------
+    function miniSVG(id){
+      switch(id){
+        case 'hotair': return `<svg width='56' height='56' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='%23e8f1ff'/><g transform='translate(3,3)' fill='%231565c0'><rect x='1' y='1' width='14' height='8' rx='1'/><rect x='1' y='10' width='14' height='3' rx='1'/></g></svg>`;
+        case 'autoclave': return `<svg width='56' height='56' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='%23e8f1ff'/><g transform='translate(3,3)' fill='%231565c0'><circle cx='8' cy='6' r='3'/><rect x='0' y='11' width='16' height='3' rx='1'/></g></svg>`;
+        case 'laf': return `<svg width='56' height='56' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='%23e8f1ff'/><g transform='translate(2,3)' fill='%231565c0'><rect x='1' y='1' width='20' height='3' rx='1'/><rect x='1' y='6' width='20' height='3' rx='1'/></g></svg>`;
+        case 'centrifuge': return `<svg width='56' height='56' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='%23e8f1ff'/><g transform='translate(4,4)' fill='%231565c0'><circle cx='6' cy='6' r='5'/></g></svg>`;
+        case 'ph': return `<svg width='56' height='56' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='%23e8f1ff'/><g transform='translate(3,3)' fill='%231565c0'><rect x='1' y='1' width='6' height='14' rx='1'/><rect x='9' y='4' width='5' height='8' rx='1'/></g></svg>`;
+        case 'balance': return `<svg width='56' height='56' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='%23e8f1ff'/><g transform='translate(3,3)' fill='%231565c0'><rect x='1' y='2' width='14' height='3' rx='1'/><rect x='1' y='8' width='14' height='6' rx='1'/></g></svg>`;
+        default: return `<svg width='56' height='56' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='%23e8f1ff'/></svg>`;
+      }
+    }
+
+    function animatedSVG(id){
+      switch(id){
+        case 'hotair':
+          return `
+            <svg width='320' height='220' viewBox='0 0 320 220' xmlns='http://www.w3.org/2000/svg'>
+              <rect x='6' y='6' rx='12' width='308' height='208' fill='#fff' stroke='%23eef6ff' />
+              <g transform='translate(30,30)'>
+                <rect x='0' y='0' width='260' height='120' rx='10' fill='%23f6fbff' stroke='%23dbeeff'/>
+                <g>
+                  <rect x='20' y='20' width='220' height='60' rx='8' fill='%23fff8e6' stroke='%23ffdca8'></rect>
+                  <g class='pulse' transform='translate(30,35)'>
+                    <rect x='0' y='0' width='40' height='30' rx='4' fill='%23ffe7b3'/>
+                    <rect x='50' y='0' width='40' height='30' rx='4' fill='%23ffdca8'/>
+                  </g>
+                </g>
+                <text x='20' y='110' font-size='12' fill='%236b7280'>Air circulation heats the chamber evenly</text>
+              </g>
+            </svg>`;
+        case 'autoclave':
+          return `
+            <svg width='320' height='220' viewBox='0 0 320 220' xmlns='http://www.w3.org/2000/svg'>
+              <rect x='6' y='6' rx='12' width='308' height='208' fill='#fff' stroke='%23eef6ff' />
+              <g transform='translate(40,26)'>
+                <circle cx='100' cy='80' r='60' fill='%23f5faff' stroke='%23dbeeff'/>
+                <g transform='translate(70,55)'>
+                  <rect x='-8' y='-10' width='16' height='20' rx='2' fill='%23cfe8ff'>
+                    <animate attributeName='y' values='-10;-4;-10' dur='1.2s' repeatCount='indefinite'/>
+                  </rect>
+                </g>
+                <text x='10' y='170' font-size='12' fill='%236b7280'>Steam builds pressure; temperature rises to sterilize</text>
+              </g>
+            </svg>`;
+        case 'laf':
+          return `
+            <svg width='320' height='220' viewBox='0 0 320 220' xmlns='http://www.w3.org/2000/svg'>
+              <rect x='6' y='6' rx='12' width='308' height='208' fill='#fff' stroke='%23eef6ff' />
+              <g transform='translate(24,24)'>
+                <rect x='0' y='0' width='272' height='140' rx='10' fill='%23f8fbff' stroke='%23dbeeff'/>
+                <g>
+                  <rect x='20' y='18' width='232' height='20' rx='4' fill='%23e9f5ff'/>
+                  <g>
+                    <g transform='translate(40,50)'>
+                      <rect x='0' y='0' width='16' height='40' rx='3' fill='%23cfe8ff'>
+                        <animate attributeName='x' values='0;18;0' dur='2s' repeatCount='indefinite'/>
+                      </rect>
+                    </g>
+                  </g>
+                </g>
+                <text x='14' y='120' font-size='12' fill='%236b7280'>HEPA-filtered unidirectional airflow keeps workspace sterile</text>
+              </g>
+            </svg>`;
+        case 'centrifuge':
+          return `
+            <svg width='320' height='220' viewBox='0 0 320 220' xmlns='http://www.w3.org/2000/svg'>
+              <rect x='6' y='6' rx='12' width='308' height='208' fill='#fff' stroke='%23eef6ff' />
+              <g transform='translate(30,30)'>
+                <circle cx='120' cy='80' r='50' fill='%23f6fbff' stroke='%23dbeeff'/>
+                <g transform='translate(120,80)'>
+                  <g id='rotor' transform='rotate(0)'>
+                    <rect x='-4' y='-50' width='8' height='20' rx='2' fill='%23cfe8ff'></rect>
+                    <rect x='-4' y='30' width='8' height='20' rx='2' fill='%23cfe8ff' transform='rotate(90)'></rect>
+                  </g>
+                </g>
+                <animateTransform xlink:href='#rotor' attributeName='transform' type='rotate' from='0 0 0' to='360 0 0' dur='1.2s' repeatCount='indefinite'/>
+                <text x='20' y
